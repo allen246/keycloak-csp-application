@@ -1,0 +1,67 @@
+services:
+  postgresql:
+    image: bitnamilegacy/postgresql:16
+    container_name: saml-demo-postgresql
+    environment:
+      POSTGRESQL_USERNAME: bn_keycloak
+      POSTGRESQL_PASSWORD: keycloak_db_password
+      POSTGRESQL_DATABASE: bitnami_keycloak
+    volumes:
+      - postgresql_data:/bitnami/postgresql
+
+  keycloak:
+    image: bitnamilegacy/keycloak:26.1.2-debian-12-r0
+    container_name: saml-demo-keycloak
+    depends_on:
+      - postgresql
+    ports:
+      - '8080:8080'
+    environment:
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KEYCLOAK_CREATE_ADMIN_USER: 'true'
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin123
+      KEYCLOAK_DATABASE_HOST: postgresql
+      KEYCLOAK_DATABASE_PORT: 5432
+      KEYCLOAK_DATABASE_NAME: bitnami_keycloak
+      KEYCLOAK_DATABASE_USER: bn_keycloak
+      KEYCLOAK_DATABASE_PASSWORD: keycloak_db_password
+      KC_DB_USERNAME: bn_keycloak
+      KC_DB_PASSWORD: keycloak_db_password
+      KC_HOSTNAME_STRICT: 'false'
+      KEYCLOAK_EXTRA_ARGS: --import-realm --hostname-strict=false
+    volumes:
+      - type: bind
+        source: ./keycloak/conf/quarkus.properties
+        target: /opt/bitnami/keycloak/conf/quarkus.properties
+        read_only: true
+      - ./keycloak/import:/opt/bitnami/keycloak/data/import:ro
+      - ./keycloak/init:/docker-entrypoint-initdb.d:ro
+
+  angular:
+    image: node:22-bookworm-slim
+    container_name: saml-demo-angular
+    profiles:
+      - app
+    depends_on:
+      - keycloak
+    working_dir: /app
+    ports:
+      - '4200:4200'
+    environment:
+      PORT: 4200
+      ANGULAR_DEV_PORT: 4201
+    volumes:
+      - ./:/workspace:ro
+      - angular_app:/app
+    command: >
+      sh -c "rm -rf /app/* /app/.[!.]* /app/..?* &&
+      cp -R /workspace/. /app &&
+      rm -rf /app/node_modules /app/.angular /app/dist /app/coverage &&
+      npm install &&
+      npm start"
+
+volumes:
+  postgresql_data:
+  angular_app:
